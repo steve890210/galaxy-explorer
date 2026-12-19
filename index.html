@@ -46,12 +46,27 @@
       <button id="bScene" class="tool"></button>
       <button id="bReal" class="tool"></button>
       <button id="bSpeed" class="tool"></button>
+      <button id="bPilot" class="tool"></button>
       <button id="bPass" class="tool"></button>
       <button id="bQuiz" class="tool"></button>
       <button id="bTools" class="tool"></button>
     </div>
   </footer>
 
+  <div id="trip" hidden></div>
+  <div id="cockpit" hidden>
+    <svg class="frame" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M0 0 L16 0 L4 100 L0 100 Z"/><path d="M100 0 L84 0 L96 100 L100 100 Z"/><path d="M0 0 L100 0 L100 4 Q50 10 0 4 Z"/>
+    </svg>
+    <div class="cross" aria-hidden="true">＋</div>
+    <div id="pTop"><span id="pStatus"></span><span id="pFront"></span></div>
+    <div id="pBtns"><button id="pWarp" class="b2"></button><button id="pExit" class="b2"></button></div>
+    <div id="dash">
+      <div id="stick" aria-label="方向搖桿"><div class="knob"></div></div>
+      <div class="mid"><canvas id="radar" width="150" height="150"></canvas><div id="pSpeed"><i></i></div><button id="pTake" class="go" hidden></button></div>
+      <div class="thr"><button id="thrUp" class="tool"></button><button id="thrDn" class="tool"></button></div>
+    </div>
+  </div>
   <aside id="card" hidden></aside>
   <div id="toast"></div>
   <div id="title" hidden></div>
@@ -63,7 +78,7 @@
 <script src="js/textures.js"></script>
 <script src="js/space.js"></script>
 <script src="js/pwa.js"></script>
+<script src="js/pilot.js"></script>
 <script src="js/ui.js"></script>
-<script src="js/cloud.js"></script>
 </body>
 </html>

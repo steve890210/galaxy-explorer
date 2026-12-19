@@ -15,7 +15,7 @@ from pypinyin import pinyin, Style
 import opencc
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SRC = ['js/content.js', 'js/ui.js', 'js/cloud.js', 'js/pwa.js']
+SRC = ['js/content.js', 'js/ui.js', 'js/pilot.js', 'js/pwa.js']
 HAN = re.compile(r'[\u3400-\u9fff]')
 cc = opencc.OpenCC('t2s')
 
@@ -36,6 +36,7 @@ OVERRIDE = {
     '還大': 'ㄏㄞˊ ㄉㄚˋ', '還熱': 'ㄏㄞˊ ㄖㄜˋ', '還久': 'ㄏㄞˊ ㄐㄧㄡˇ', '還快': 'ㄏㄞˊ ㄎㄨㄞˋ', '還沒': 'ㄏㄞˊ ㄇㄟˊ', '還可以': 'ㄏㄞˊ ㄎㄜˇ ㄧˇ',
     '重量': 'ㄓㄨㄥˋ ㄌㄧㄤˋ', '重新': 'ㄔㄨㄥˊ ㄒㄧㄣ', '好重': 'ㄏㄠˇ ㄓㄨㄥˋ', '多重': 'ㄉㄨㄛ ㄓㄨㄥˋ', '很重': 'ㄏㄣˇ ㄓㄨㄥˋ', '非常重': 'ㄈㄟ ㄔㄤˊ ㄓㄨㄥˋ',
     '彈珠': 'ㄉㄢˋ ㄓㄨ', '分類': 'ㄈㄣ ㄌㄟˋ', '一分': 'ㄧ ㄈㄣ',
+    '乾掉': 'ㄍㄢ ㄉㄧㄠˋ', '地殼': 'ㄉㄧˋ ㄎㄜˊ', '都會被': 'ㄉㄡ ㄏㄨㄟˋ ㄅㄟˋ', '鋪過': 'ㄆㄨ ㄍㄨㄛˋ', '鋪平': 'ㄆㄨ ㄆㄧㄥˊ', '照片': 'ㄓㄠˋ ㄆㄧㄢˋ',
     '少': None,
 }
 # 一、不 標本調（教育部國語辭典）；轉：繞圈、自轉、公轉都念 ㄓㄨㄢˋ
@@ -70,6 +71,10 @@ def reading(text):
             for k, ch in enumerate(run):
                 if ch in CHAR:
                     r[k] = CHAR[ch]
+                # 「得」：跑得快、看得到 → ˙ㄉㄜ；得到、獲得 → ㄉㄜˊ
+                if ch == '得':
+                    prev = run[k - 1] if k else ''
+                    r[k] = 'ㄉㄜˊ' if (not prev or prev in '現獲取值') else '˙ㄉㄜ'
             # 詞的修正
             for w in sorted((w for w in OVERRIDE if OVERRIDE[w]), key=len, reverse=True):
                 start = 0
