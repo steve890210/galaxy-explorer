@@ -252,3 +252,13 @@ body.piloting #card{bottom:calc(200px + var(--sa-b))}
   body.piloting #card{bottom:calc(220px + var(--sa-b));max-height:40vh}
   #trip p{font-size:14px}
 }
+
+/* 聲音設定 */
+.vlist{display:flex;flex-direction:column;gap:6px;max-height:38vh;overflow:auto;margin:8px 0 12px}
+.vrow{display:flex;gap:8px;align-items:center}
+.vpick{flex:1;text-align:left;padding:8px 14px;border-radius:12px;background:var(--panel-2);border:1px solid var(--line);font-weight:700;font-size:16px;display:flex;flex-direction:column}
+.vpick small{font-weight:400;font-size:12px;color:var(--dim)}
+.vrow.on .vpick{border-color:var(--acc)}
+.vopt{display:flex;gap:8px;align-items:center;margin:8px 0;flex-wrap:wrap}
+.vopt>span{min-width:90px;font-weight:700}
+.vopt .b2{min-width:60px}

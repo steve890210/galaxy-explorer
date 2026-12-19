@@ -27,12 +27,27 @@ const SND={ctx:null,on:true,
     warp:()=>{this.tone(120,1.3,'sawtooth',0.05,0,2400);},
     error:()=>this.tone(200,0.2,'square',0.06)}[n]||(()=>{}))();}};
 
-/* ---------- 唸出來（瀏覽器內建語音） ---------- */
-const Voice={voice:null,
-  pick(){const vs=speechSynthesis.getVoices();this.voice=vs.find(v=>/zh[-_]TW/i.test(v.lang))||vs.find(v=>/zh[-_](Hant|HK)/i.test(v.lang))||vs.find(v=>/^zh/i.test(v.lang))||null;},
-  say(text){if(!('speechSynthesis' in window))return;speechSynthesis.cancel();
-    const t=String(text).replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/gu,'').replace(/-(\d)/g,'零下$1').replace(/°C/g,'度').replace(/α/g,'阿爾法').replace(/AU/g,'天文單位').replace(/[「」『』]/g,'').replace(/──/g,'，');
-    const u=new SpeechSynthesisUtterance(t);if(!this.voice)this.pick();if(this.voice)u.voice=this.voice;u.lang=this.voice?this.voice.lang:'zh-TW';u.rate=Game.p&&Game.p.level===0?0.85:0.95;speechSynthesis.speak(u);},
+/* ---------- 唸出來（瀏覽器內建語音） ----------
+   聲音是跟裝置借的：自動挑裝置上最自然的中文聲音（自然語音、增強版優先），也可以在「選單 → 聲音設定」自己選。 */
+const RATES=[[0.85,'慢'],[1,'中'],[1.15,'快']],PITCHES=[[0.9,'低'],[1,'中'],[1.15,'高']];
+const NOVELTY=/Eddy|Flo|Grandma|Grandpa|Reed|Rocko|Sandy|Shelley|Bad News|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Bahh|Albert|Fred|Junior|Kathy|Ralph/i;
+function voiceScore(v){let sc=0;const n=v.name,l=v.lang.replace('_','-');
+  if(/zh-TW/i.test(l))sc+=100;else if(/zh-(Hant|HK|MO)/i.test(l)||/yue/i.test(l))sc+=40;else if(/^zh|^cmn/i.test(l))sc+=60;else return -1;
+  if(/Natural|Neural|Online/i.test(n))sc+=60;if(/Enhanced|Premium|增強|優化|高品質|加強/i.test(n))sc+=45;if(/Google/i.test(n))sc+=25;if(/Microsoft/i.test(n))sc+=10;
+  if(NOVELTY.test(n))sc-=80;if(/compact|精簡/i.test(n))sc-=10;return sc;}
+const Voice={voice:null,list:[],
+  get prefs(){const d=Store.data;if(!d.vs)d.vs={name:'',rate:1,pitch:1};return d.vs;},
+  pick(){if(!('speechSynthesis' in window))return;const vs=speechSynthesis.getVoices();
+    this.list=vs.map(v=>({v,sc:voiceScore(v)})).filter(x=>x.sc>=0).sort((a,b)=>b.sc-a.sc).map(x=>x.v);
+    const want=this.prefs.name;this.voice=(want&&this.list.find(v=>v.name===want))||this.list[0]||null;},
+  clean(text){return String(text).replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF\uFE0F]/gu,'').replace(/-(\d)/g,(m,d,o,str)=>o>0&&/[A-Za-z]/.test(str[o-1])?' '+d:'零下'+d)
+    .replace(/°C/g,'度').replace(/α/g,'阿爾法').replace(/\bAU\b/g,'天文單位').replace(/\*/g,'星').replace(/～/g,'到').replace(/[「」『』（）()]/g,'，').replace(/──/g,'，').replace(/，+/g,'，');},
+  say(text,{voice,rate,pitch}={}){if(!('speechSynthesis' in window))return;speechSynthesis.cancel();if(!this.voice||!this.list.length)this.pick();
+    const v=voice||this.voice,P=this.prefs;const base=Game.p&&Game.p.level===0?0.88:0.95;
+    /* 一句一句唸：太長的句子有些瀏覽器會唸到一半停掉 */
+    const parts=(this.clean(text).match(/[^。！？!?]+[。！？!?]*/g)||[]).map(x=>x.trim()).filter(x=>x&&x!=='，');
+    for(const t of parts){const u=new SpeechSynthesisUtterance(t);if(v){u.voice=v;u.lang=v.lang;}else u.lang='zh-TW';
+      u.rate=Math.min(1.6,base*(rate||P.rate));u.pitch=pitch||P.pitch;speechSynthesis.speak(u);}},
   stop(){if('speechSynthesis' in window)speechSynthesis.cancel();}};
 if('speechSynthesis' in window)speechSynthesis.onvoiceschanged=()=>Voice.pick();
 
@@ -215,6 +230,28 @@ function openTools(tab='w'){openSheet(L=>{const p=Game.p;
     L.in.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{const d=+b.dataset.d;if(isW)p.weight=Math.max(5,Math.min(150,p.weight+d));else p.age=Math.max(1,Math.min(99,p.age+d));SND.fx('tap');saveSoon();draw();});};
   L.refresh=draw;draw();});}
 
+/* ---------- 聲音設定 ---------- */
+const SAMPLE='你好！我是銀河探險家的導遊。月亮繞著地球轉，地球繞著太陽轉。';
+function openVoiceSet(){Voice.pick();openSheet(L=>{const draw=()=>{const P=Voice.prefs,cur=Voice.voice;const list=Voice.list;
+    const ua=navigator.userAgent,iOS=/iPad|iPhone|iPod/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1),win=/Windows/.test(ua),edge=/Edg\//.test(ua);
+    const tip=iOS?'想要更自然的聲音：到 iPad 的「設定 → 輔助使用 → 朗讀內容 → 聲音 → 中文（臺灣）」，下載「美佳」的增強版或高品質版，再回來這裡選它。（不同 iOS 版本，網頁能用的聲音不太一樣。）'
+      :win&&!edge?'在 Windows 上，用 Microsoft Edge 瀏覽器打開遊戲，可以選到很自然的「Natural（自然）」語音。'
+      :win?'名字有「Natural」或「Online」的是微軟的自然語音，最像真人（需要網路）。'
+      :'名字有「增強」「Enhanced」「Natural」或「Google」的聲音，通常比較自然。';
+    L.in.innerHTML=`<h2>🗣️ ${zy('聲音設定')}</h2>
+      ${list.length?`<div class="vlist">${list.map((v,i)=>`<div class="vrow ${v===cur?'on':''}"><button class="vpick" data-i="${i}">${v===cur?'✔ ':''}${esc(v.name)}<small>${esc(v.lang)}${i===0?'　⭐ '+zy('推薦'):''}</small></button><button class="vtry round" data-i="${i}" aria-label="試聽">▶</button></div>`).join('')}</div>`
+        :`<p class="hint">${zy('這台裝置找不到中文的聲音。')}</p>`}
+      <div class="vopt"><span>${zy('說話速度')}</span>${RATES.map(([r,n])=>`<button class="b2 ${P.rate===r?'on':''}" data-rate="${r}">${zy(n)}</button>`).join('')}</div>
+      <div class="vopt"><span>${zy('聲音高低')}</span>${PITCHES.map(([r,n])=>`<button class="b2 ${P.pitch===r?'on':''}" data-pitch="${r}">${zy(n)}</button>`).join('')}</div>
+      <div class="acts"><button class="b1" data-k="try">🔊 ${zy('試聽')}</button></div>
+      <p class="hint">💡 ${zy(tip)}</p>`;
+    L.in.querySelectorAll('.vpick').forEach(b=>b.onclick=()=>{const v=list[+b.dataset.i];P.name=v.name;Voice.voice=v;Store.save();SND.fx('tap');Voice.say(SAMPLE);draw();});
+    L.in.querySelectorAll('.vtry').forEach(b=>b.onclick=()=>Voice.say(SAMPLE,{voice:list[+b.dataset.i]}));
+    L.in.querySelectorAll('[data-rate]').forEach(b=>b.onclick=()=>{P.rate=+b.dataset.rate;Store.save();Voice.say(SAMPLE);draw();});
+    L.in.querySelectorAll('[data-pitch]').forEach(b=>b.onclick=()=>{P.pitch=+b.dataset.pitch;Store.save();Voice.say(SAMPLE);draw();});
+    L.in.querySelector('[data-k=try]').onclick=()=>Voice.say(SAMPLE);};
+  L.refresh=draw;draw();});}
+
 /* ---------- 主選單 ---------- */
 function openMenu(){openSheet(L=>{const draw=()=>{const p=Game.p;
     L.in.innerHTML=`<h2>☰ ${zy('選單')}</h2><div class="menu">
@@ -222,6 +259,7 @@ function openMenu(){openSheet(L=>{const draw=()=>{const p=Game.p;
       <button data-k="zy" class="${zyOn()?'on':''}">ㄅ ${zy('注音')}：${zyOn()?'開':'關'}</button>
       <button data-k="voice" class="${p.voice?'on':''}">🔊 ${zy('自動唸出來')}：${p.voice?'開':'關'}</button>
       <button data-k="snd" class="${SND.on?'on':''}">🎵 ${zy('音效')}：${SND.on?'開':'關'}</button>
+      <button data-k="vset">🗣️ ${zy('聲音設定')}</button>
       <button data-k="edit">✏️ ${zy('修改探險家')}</button>
       ${window.UPDATE_READY?`<button data-k="upd" class="on">🆕 ${zy('更新到新版本')}</button>`:''}
       </div><p class="hint">版本 ${GAME_VERSION}　${zy('鍵盤：← → 選星球、Z 出發、X 關閉、↑ ↓ 放大縮小、1～4 換難度')}<br>${zy('駕駛艙：方向鍵轉向、Z 加速、X 減速、Enter 起飛、Esc 離開')}</p>`;
@@ -230,6 +268,7 @@ function openMenu(){openSheet(L=>{const draw=()=>{const p=Game.p;
       if(k==='zy'){p.zy=!zyOn();saveSoon();refreshAll();draw();}
       if(k==='voice'){p.voice=!p.voice;if(!p.voice)Voice.stop();saveSoon();drawTopBtns();draw();}
       if(k==='snd'){SND.on=!SND.on;draw();}
+      if(k==='vset'){L.close();openVoiceSet();}
       if(k==='edit'){L.close();editProfile(p);}
       if(k==='upd')applyUpdate();});};L.refresh=draw;draw();});}
 
