@@ -99,12 +99,12 @@ const Space=(()=>{
     o.mesh=new THREE.Mesh(new THREE.SphereGeometry(1,40,28),new THREE.MeshBasicMaterial({color:0x000000}));o.group.add(o.mesh);
     o.lens=new THREE.Sprite(new THREE.SpriteMaterial({map:lensTex(),transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:b.disk?1:0.6}));o.mesh.add(o.lens);o.lens.scale.setScalar(4.2);
     if(b.disk){o.disk=ringMesh(1.5,4.5,'disk');o.diskG=new THREE.Group();o.diskG.add(o.disk);o.diskG.rotation.x=0.35;o.diskG.rotation.z=0.2;o.mesh.add(o.diskG);}
-    if(b.id==='gaiaBH1'){const m=new THREE.Mesh(new THREE.SphereGeometry(1,24,16),new THREE.MeshBasicMaterial({map:tex('star_gaiaC',TEX.R.star('#ffe7a0'))}));
-      const gl=sprite(new THREE.Color('#ffe7a0'),1);const cg=new THREE.Group();cg.add(m);cg.add(gl);o.group.add(cg);o.comp={g:cg,m,gl};
+    if(b.comp){const C=b.comp;const m=new THREE.Mesh(new THREE.SphereGeometry(1,24,16),new THREE.MeshBasicMaterial({map:tex('star_comp_'+b.id,TEX.R.star(C.col))}));
+      const gl=sprite(new THREE.Color(C.col),1);const cg=new THREE.Group();cg.add(m);cg.add(gl);o.group.add(cg);o.comp={g:cg,m,gl,sz:C.sz,p:C.p,r:C.sz>0.2?2.2:1.3};
       o.compOrbit=circleLine(0xffd08a,0.3);o.group.add(o.compOrbit);}
     const d=o.home.length();const pts=[new THREE.Vector3(),o.home.clone().multiplyScalar(1-2/d)];
     const ln=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineDashedMaterial({color:0xff9a60,dashSize:3,gapSize:3,transparent:true,opacity:0.5}));ln.computeLineDistances();sc.add(ln);
-    const t=textSprite(b.ly.toLocaleString()+' 光年（地圖縮短）','rgba(255,170,110,.9)');t.position.copy(o.home).multiplyScalar(0.72);t.scale.set(0.2,0.025,1);sc.add(t);}
+    const t=textSprite((b.lyTxt||b.ly.toLocaleString())+' 光年（地圖縮短）','rgba(255,170,110,.9)');t.position.copy(o.home).multiplyScalar(0.72);t.scale.set(0.2,0.025,1);sc.add(t);}
   function buildStars(){const sc=new THREE.Scene();sc.add(new THREE.AmbientLight(0xffffff,0.35));const list=[];
     /* 光年圈 */
     for(const r of[5,10]){const c=circleLine(0x6f8fd8,0.4);c.scale.set(r*LY,1,r*LY);sc.add(c);const t=textSprite(r+' 光年');t.position.set(0,0.3,r*LY+1.5);sc.add(t);}
@@ -113,18 +113,20 @@ const Space=(()=>{
     for(const b of BODIES.filter(b=>b.scene==='stars')){
       const o={b,scene:'stars',group:new THREE.Group(),a0:list.length*1.3};
       if(b.kind==='bh'){o.home=starPos(b);o.group.position.copy(o.home);sc.add(o.group);buildBH(b,o,sc);
-        const km=b.id==='sgrA'?1.27e7:30;o.radius=()=>xl(b.sr,km/LY_KM*LY,s);objs[b.id]=o;list.push(o);continue;}
+        const km=b.rkm||30;o.radius=()=>xl(b.sr,km/LY_KM*LY,s);objs[b.id]=o;list.push(o);continue;}
       const isStar=b.kind==='star'||b.kind==='wd';
       const mat=isStar?new THREE.MeshBasicMaterial({map:tex('star_'+b.id,TEX.R.star(b.col))}):new THREE.MeshLambertMaterial({map:tex(b.id==='proximab'?'proximab':b.id,TEX.texMaker(b.id))});
       o.mesh=new THREE.Mesh(new THREE.SphereGeometry(1,40,28),mat);o.group.add(o.mesh);
       if(isStar){o.glow=sprite(new THREE.Color(b.col),1);o.group.add(o.glow);o.dot=sprite(new THREE.Color(b.col),0.045,false);o.group.add(o.dot);
         o.light=new THREE.PointLight(new THREE.Color(b.col),1.6,0,0);o.group.add(o.light);}
-      const km=b.id==='home'?695700:b.id==='siriusB'?5900:b.id==='proximab'?7000:695700*({alphaA:1.22,alphaB:0.86,proxima:0.154,barnard:0.19,siriusA:1.71,epseri:0.74}[b.id]||1);
+      const km=b.id==='home'?695700:b.id==='siriusB'?5900:b.id==='proximab'?7000:695700*({alphaA:1.22,alphaB:0.86,proxima:0.154,barnard:0.19,siriusA:1.71,epseri:0.74}[b.id]||b.rs||1);
       o.radius=()=>xl(b.sr,km/LY_KM*LY,s);
       if(b.parent||b.companionOf){const host=objs[b.parent||b.companionOf];o.host=host;}
       else{const p=starPos(b);o.home=p;o.group.position.copy(p);sc.add(o.group);
         if(b.ly>0){const pts=[p.clone(),new THREE.Vector3(p.x,0,p.z)];sc.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:0x6f8fd8,transparent:true,opacity:0.35})));
-          const foot=new THREE.Mesh(new THREE.CircleGeometry(0.25,20),new THREE.MeshBasicMaterial({color:0x6f8fd8,transparent:true,opacity:0.5,side:THREE.DoubleSide}));foot.rotation.x=-Math.PI/2;foot.position.set(p.x,0,p.z);sc.add(foot);}}
+          const foot=new THREE.Mesh(new THREE.CircleGeometry(0.25,20),new THREE.MeshBasicMaterial({color:0x6f8fd8,transparent:true,opacity:0.5,side:THREE.DoubleSide}));foot.rotation.x=-Math.PI/2;foot.position.set(p.x,0,p.z);sc.add(foot);
+          /* 12 光年以外的星星：地圖上有縮短，標出真正的距離 */
+          if(b.ly>12){const t=textSprite(b.ly.toLocaleString()+' 光年（地圖縮短）','rgba(170,200,255,.85)');t.position.set(p.x,p.y+b.sr*2+1.0,p.z);t.scale.set(0.2,0.025,1);sc.add(t);}}}
       objs[b.id]=o;list.push(o);sysOf[b.id]=o;}
     /* 雙星、行星：掛在主星旁邊 */
     const A=objs.alphaA,B=objs.alphaB,SA=objs.siriusA,SB=objs.siriusB,PX=objs.proxima,PB=objs.proximab,EE=objs.epseri,BN=objs.barnard;
@@ -136,6 +138,9 @@ const Space=(()=>{
     /* 巴納德星的 4 顆小行星（只是裝飾） */
     BN.mini=[];[0.3,0.38,0.46,0.55].forEach((r,i)=>{const m=new THREE.Mesh(new THREE.SphereGeometry(1,16,12),new THREE.MeshLambertMaterial({map:tex('barnardP')}));BN.group.add(m);
       const ol=circleLine(0xffb08a,0.25);BN.group.add(ol);BN.mini.push({m,ol,r,p:2.5+i*1.3,a:i*1.7});});
+    /* TRAPPIST-1 的 7 顆行星（只是裝飾）：真實軌道 0.011～0.062 天文單位 */
+    const TR=objs.trappist1;TR.mini=[];[0.0115,0.0158,0.0223,0.0293,0.0385,0.0469,0.0619].forEach((au,i)=>{const m=new THREE.Mesh(new THREE.SphereGeometry(1,16,12),new THREE.MeshLambertMaterial({map:tex('barnardP')}));TR.group.add(m);
+      const ol=circleLine(0xffb08a,0.25);TR.group.add(ol);TR.mini.push({m,ol,r:0.24+i*0.06,au,p:1.5+i*0.9,a:i*2.3});});
     /* 天苑四：塵埃環和一顆大行星 */
     EE.dust=ringMesh(1,1.6,'dust');EE.group.add(EE.dust);
     EE.planet=new THREE.Mesh(new THREE.SphereGeometry(1,24,16),new THREE.MeshLambertMaterial({map:tex('epsErib')}));EE.group.add(EE.planet);
@@ -166,11 +171,12 @@ const Space=(()=>{
       for(const o of sc.userData.list){const r=o.radius();o.mesh.scale.setScalar(r);o.mesh.rotation.y+=dt*sp*0.3;
         if(o.glow){o.glow.scale.setScalar(Math.max(r*6,0.0001));o.glow.material.opacity=1-s;o.dot.material.opacity=0.85;}
         if(o.disk)o.disk.rotation.z-=dt*0.6;
-        if(o.comp){const cr=xl(1.3,0.2/63241*LY,s),ca=simT*2*Math.PI/9;o.comp.g.position.set(cr*Math.cos(ca),0,-cr*Math.sin(ca));o.comp.m.scale.setScalar(xl(0.12,695700/LY_KM*LY,s));o.comp.gl.scale.setScalar(xl(0.7,0.001,s));o.compOrbit.scale.set(cr,1,cr);}}
+        if(o.comp){const cr=xl(o.comp.r,0.2/63241*LY,s),ca=simT*2*Math.PI/o.comp.p;o.comp.g.position.set(cr*Math.cos(ca),0,-cr*Math.sin(ca));o.comp.m.scale.setScalar(xl(o.comp.sz,695700*(o.comp.sz>0.2?20:1)/LY_KM*LY,s));o.comp.gl.scale.setScalar(xl(0.7,0.001,s));o.compOrbit.scale.set(cr,1,cr);}}
       for(const o of sc.userData.list)if(o.pair){const sep=o.pair.sep(),a=o.a0+simT*2*Math.PI/o.pair.period;const dx=Math.cos(a)*sep,dz=-Math.sin(a)*sep;
         o.group.position.set(o.home.x-dx*o.pair.ratio,o.home.y,o.home.z-dz*o.pair.ratio);
         o.pair.other.group.position.set(o.home.x+dx*(1-o.pair.ratio),o.home.y,o.home.z+dz*(1-o.pair.ratio));}
       const PB=objs.proximab,R=PB.orbitR(),a=simT*2*Math.PI/PB.period;PB.group.position.set(R*Math.cos(a),0,-R*Math.sin(a));PB.orbit.scale.set(R,1,R);
+      for(const q of objs.trappist1.mini){const rr=xl(q.r,q.au/63241*LY,s);const aa=q.a+simT*2*Math.PI/q.p;q.m.position.set(rr*Math.cos(aa),0,-rr*Math.sin(aa));q.m.scale.setScalar(xl(0.022,6000/LY_KM*LY,s));q.ol.scale.set(rr,1,rr);}
       for(const q of objs.barnard.mini){const rr=xl(q.r,q.r*0.05/63241*LY/0.3,s);const aa=q.a+simT*2*Math.PI/q.p;q.m.position.set(rr*Math.cos(aa),0,-rr*Math.sin(aa));q.m.scale.setScalar(xl(0.03,5000/LY_KM*LY,s));q.ol.scale.set(rr,1,rr);}
       const EE=objs.epseri;const dsc=xl(1,65/63241*LY,s);EE.dust.scale.setScalar(dsc);const pr=xl(0.75,3.5/63241*LY,s),pa=simT*2*Math.PI/12;
       EE.planet.position.set(pr*Math.cos(pa),0,-pr*Math.sin(pa));EE.planet.scale.setScalar(xl(0.08,70000/LY_KM*LY,s));EE.pOrbit.scale.set(pr,1,pr);
@@ -182,7 +188,7 @@ const Space=(()=>{
   /* ---------- 相機 ---------- */
   const overviewDist=()=>(cur==='sol'?xl(115,780,s):150)*Math.max(1,1.2/(camera.aspect||1.4));
   function focusDist(id){if(!id)return overviewDist();const o=objs[id];const r=o.radius();
-    if(cur==='stars'){const near={alphaA:2.6,alphaB:2.6,siriusA:3.4,epseri:3.4,barnard:1.6,proxima:1.2,proximab:0.5,siriusB:0.6,home:2.2,gaiaBH1:3.2,sgrA:10}[id]||2;return Math.max(r*5,xl(near,r*8,s));}
+    if(cur==='stars'){const near={alphaA:2.6,alphaB:2.6,siriusA:3.4,epseri:3.4,barnard:1.6,proxima:1.2,proximab:0.5,siriusB:0.6,home:2.2,gaiaBH1:3.2,sgrA:10,gaiaBH3:3.4,cygx1:6,m87:14,arcturus:5,betelgeuse:8,polaris:4.5,vega:3.4,altair:3,procyon:2.8,trappist1:1.8,tauceti:2,cyg61:1.8}[id]||2;return Math.max(r*5,xl(near,r*8,s));}
     if(o.b.kind==='belt')return xl(3.4,r*4,s);
     return r*(o.b.ring?6.5:4.2);}
   function worldPos(id,out){if(!id)return out.set(0,0,0);objs[id].group.getWorldPosition(out);return out;}

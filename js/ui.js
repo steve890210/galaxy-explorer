@@ -92,11 +92,11 @@ function onStamp(id){const p=Game.p;
   if(p&&!p.stamps[id]){p.stamps[id]=Date.now();saveSoon();setTimeout(()=>{SND.fx('stamp');toast('🎉 '+TXT.newStamp);stampFx(id);Space.refreshLabels();},500);}}
 
 /* ---------- 旅行時間、進度條 ----------
-   真實要飛多久（天）→ 遊戲裡的秒數：2 + 1.25 × log10(1 + 天數)，越遠縮得越多。 */
+   真實要飛多久（天）→ 遊戲裡的秒數：太陽系內 2.5 + 1.5 × log10(1 + 天數)，太陽系外 2 + 1.25 × log10(1 + 天數)，越遠縮得越多。 */
 const rootOf=id=>{let b=BODY[id];while(b&&b.parent&&BODY[b.parent]&&BODY[b.parent].scene===b.scene&&b.kind==='moon')b=BODY[b.parent];return b?b.id:id;};
 function tripInfo(id,from){const b=BODY[id];if(!b)return null;
-  if(from&&rootOf(from)===rootOf(id)&&b.scene==='sol')return{sec:2.2,days:0,near:true};
-  if(b.scene==='sol'){const tr=TRIP[id]||TRIP[b.parent];if(!tr)return null;return{sec:2+1.25*Math.log10(1+tr.d),days:tr.d,t:tr.t};}
+  if(from&&rootOf(from)===rootOf(id)&&b.scene==='sol')return{sec:2.5,days:0,near:true};
+  if(b.scene==='sol'){const tr=TRIP[id]||TRIP[b.parent];if(!tr)return null;return{sec:2.5+1.5*Math.log10(1+tr.d),days:tr.d,t:tr.t};}
   if(id==='home')return{sec:3,days:0,home:true};
   let h=b;while(h.ly==null&&(h.parent||h.companionOf))h=BODY[h.parent||h.companionOf];const ly=h.ly||0;
   const vy=ly*VOYAGER_YEARS_PER_LY;return{sec:Math.min(14,2+1.25*Math.log10(1+vy*365.25)),days:vy*365.25,ly,vy};}
@@ -106,7 +106,7 @@ function showTrip(id,tr){const b=BODY[id],L=Game.level,el=$('#trip');const lines
   if(tr.near)lines.push('就在旁邊，很快就到！');
   else if(tr.home)lines.push('回到我們的太陽，太陽系的家！');
   else if(tr.ly!=null){lines.push(`距離 ${lyText(tr.ly)} 光年：光要跑 ${lyText(tr.ly)} 年才到！`);
-    if(L>=2)lines.push(`目前飛最遠的太空船「航海家 1 號」要飛大約 ${bigNum(tr.vy)} 年。`);else lines.push('太空船要飛好幾萬年，太遠了！');}
+    if(L>=2)lines.push(`目前飛最遠的太空船「航海家 1 號」要飛大約 ${bigNum(tr.vy)} 年。`);else lines.push(`太空船要飛大約 ${bigNum(tr.vy)} 年，太遠了！`);}
   else if(tr.days===0)lines.push(tr.t);
   else{lines.push('從地球飛過去，真的要：'+(L>=2?tr.t:tr.t.replace(/（.*?）/g,'')));}
   if(L>=2&&tr.days>0){lines.push(`遊戲裡縮短成 ${tr.sec.toFixed(1)} 秒，大約快了 ${bigNum(tr.days*86400/tr.sec)} 倍。`);}
@@ -170,7 +170,7 @@ function openSheet(build,{wide=false,cls=''}={}){const m=document.createElement(
 function openPassport(){openSheet(L=>{L.refresh=()=>{const p=Game.p;const all=BODIES;const got=all.filter(b=>p.stamps[b.id]).length;
     const grp=(f,title)=>`<h3>${zy(title)}</h3><div class="pgrid">${all.filter(f).map(b=>{const s=p.stamps[b.id];
       return `<button class="pcell ${s?'got':''}" data-id="${b.id}"><img src="${TEX.thumb(b.id)}" alt=""><span>${zy(b.name)}</span>${s?'<i class="stamp">✔</i>':''}</button>`;}).join('')}</div>`;
-    L.in.innerHTML=`<h2>📖 ${zy(p.name+'的星球護照')}</h2><p class="sub">${zy(TXT.stampsGot)}：<b>${got}</b> / ${all.length}　⭐ ${p.stars}</p>${grp(b=>b.scene==='sol'&&b.kind!=='moon','太陽系')}${grp(b=>b.kind==='moon','衛星')}${grp(b=>b.scene==='stars'&&b.kind!=='bh','鄰近恆星')}${grp(b=>b.kind==='bh','黑洞')}
+    L.in.innerHTML=`<h2>📖 ${zy(p.name+'的星球護照')}</h2><p class="sub">${zy(TXT.stampsGot)}：<b>${got}</b> / ${all.length}　⭐ ${p.stars}</p>${grp(b=>b.scene==='sol'&&b.kind!=='moon','太陽系')}${grp(b=>b.kind==='moon','衛星')}${grp(b=>b.scene==='stars'&&b.kind!=='bh','恆星')}${grp(b=>b.kind==='bh','黑洞')}
       <p class="hint">${zy('點一下星球可以看介紹；飛到星球旁邊就能蓋印章！')}</p>`;
     L.in.querySelectorAll('.pcell').forEach(c=>c.onclick=()=>{SND.fx('tap');L.close();openCard(c.dataset.id);});};L.refresh();},{wide:true});}
 
@@ -306,6 +306,9 @@ function boot(){Store.load();buildLevelBar();
   $('#pWarp').onclick=async()=>{SND.fx('tap');Pilot.stop();await switchScene(Space.scene==='sol'?'stars':'sol');if(document.body.classList.contains('piloting'))Pilot.start();drawPilotBtns();};
   UIHook.onArrive=(id,mode)=>{SND.ensure();openCard(id);onStamp(id);};
   UIHook.onTakeoff=()=>{closeCard();};
+  UIHook.onEdge=()=>{toast('🚀 快要飛出太陽系了！');};
+  UIHook.onLeave=async(to,h)=>{closeCard();await switchScene(to);if(!Pilot.on)return;Pilot.enter(h);drawPilotBtns();
+    const msg=to==='stars'?'離開太陽系了！現在是太陽系外的地圖，可以飛去別的恆星和黑洞。':'回到太陽系了！';toast((to==='stars'?'🌌 ':'☀️ ')+msg);if(Game.p&&Game.p.voice)Voice.say(msg);};
   UIHook.onBelt=()=>{toast('☄️ 正在穿過小行星帶！小心石頭！');onStamp('belt');if(!Game.cardId)openCard('belt');};
   $('#bPass').onclick=()=>{SND.fx('tap');openPassport();};$('#bQuiz').onclick=()=>{SND.fx('tap');openQuiz();};$('#bTools').onclick=()=>{SND.fx('tap');openTools();};
   $('#bMenu').onclick=()=>{SND.fx('tap');openMenu();};$('#who').onclick=()=>{SND.fx('tap');showTitle();};

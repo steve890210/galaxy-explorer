@@ -3,12 +3,14 @@
    - 坐在太空船裡自由飛：搖桿（或方向鍵、左搖桿）轉方向，加速／減速按鈕（Z／X、R2／L2）。
    - 碰到行星、衛星、矮行星 → 降落在上面，看地平線，旁邊出現介紹；按「起飛」繼續。
    - 碰到恆星、黑洞 → 在旁邊安全的距離繞圈，旁邊出現介紹。
-   - 飛過小行星帶時會提示。用「好認比例」飛（真實比例太空曠，飛不到東西）。 */
+   - 飛過小行星帶時會提示。用「好認比例」飛（真實比例太空曠，飛不到東西）。
+   - 飛出太陽系（冥王星外面）會自動換到「太陽系外」的地圖；在外面飛回太陽旁邊，又會回到太陽系。 */
 const Pilot=(()=>{
-  let on=false,st=null,radarT=0,hudT=0,beltIn=false,bound=false;
+  let on=false,st=null,radarT=0,hudT=0,beltIn=false,bound=false,edgeWarn=false;
+  const SOL_EDGE=100,SOL_IN=90;
   const V=new THREE.Vector3(),V2=new THREE.Vector3(),V3=new THREE.Vector3(),C=new THREE.Vector3(),UPV=new THREE.Vector3(0,1,0);
   const input={x:0,y:0,thr:0},keys={},pad={x:0,y:0,thr:0};
-  const cfg=()=>Space.scene==='sol'?{max:14,acc:6}:{max:45,acc:22};
+  const cfg=()=>Space.scene==='sol'?{max:5,acc:2.2}:{max:50,acc:20};
   const fwd=(out)=>out.set(-Math.sin(st.yaw)*Math.cos(st.pitch),Math.sin(st.pitch),-Math.cos(st.yaw)*Math.cos(st.pitch));
   const LANDABLE={planet:1,moon:1,dwarf:1,exo:1};
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -21,6 +23,7 @@ const Pilot=(()=>{
 
   /* ---------- 每一格畫面 ---------- */
   function update(dt,cam){const sc=cfg();
+    if(st.mode==='warp')return;
     if(st.mode==='fly'){
       const sx=clamp(input.x+pad.x+(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0),-1,1),sy=clamp(input.y+pad.y+(keys.ArrowUp?1:0)-(keys.ArrowDown?1:0),-1,1);
       const thr=clamp(input.thr+pad.thr+((keys.z||keys.Z||keys[' ']||keys.w||keys.W)?1:0)-((keys.x||keys.X||keys.s||keys.S)?1.5:0),-1.5,1);
@@ -29,7 +32,7 @@ const Pilot=(()=>{
       st.pos.addScaledVector(fwd(V),st.speed*dt);
       cam.up.copy(UPV);cam.rotation.order='YXZ';cam.rotation.set(st.pitch,st.yaw,0);cam.position.copy(st.pos);
       setNear(cam,0.004);
-      collide();beltCheck();}
+      if(edgeCheck())return;collide();beltCheck();}
     else{const o=Space.obj(st.target);Space.worldPos(st.target,C);const r=o.radius();
       if(st.mode==='landed'){const h=GAS[st.target]?1.12:1.035;V.copy(C).addScaledVector(st.n,r*h);cam.position.copy(V);
         hostPos(st.target,V2).sub(V);const t=V2.addScaledVector(st.n,-st.n.dot(V2));if(t.lengthSq()<1e-12)t.set(st.n.y,-st.n.x,0);t.normalize();
@@ -47,17 +50,30 @@ const Pilot=(()=>{
     if(o.b.id==='sun')return d<r*1.6;
     if(k==='bh')return d<r*4+0.4;
     if(k==='star'||k==='wd')return d<r*2.5+0.25;return false;}
-  function collide(){for(const o of Space.list()){const id=o.b.id;if(o.b.kind==='belt')continue;Space.worldPos(id,C);const d=C.distanceTo(st.pos),r=o.radius();
+  function collide(){for(const o of Space.list()){const id=o.b.id;if(o.b.kind==='belt'||id==='home')continue;Space.worldPos(id,C);const d=C.distanceTo(st.pos),r=o.radius();
       if(st.ignore===id){if(d>r*5+1)st.ignore=null;continue;}
       if(trigger(o,d,r)){arrive(o,d);return;}}}
   function arrive(o,d){const id=o.b.id;st.target=id;st.speed=0;Space.setFocusMark(id);
     if(LANDABLE[o.b.kind]){st.mode='landed';Space.worldPos(id,C);st.n.copy(st.pos).sub(C).normalize();Space.setHideLabel(id);SND.fx('stamp');}
     else{st.mode='orbit';Space.worldPos(id,C);st.orbitA=Math.atan2(st.pos.z-C.z,st.pos.x-C.x);SND.fx('right');}
     UIHook.onArrive(id,st.mode);drawDash();}
-  function takeoff(){if(!st||st.mode==='fly')return;const cam=Space.camera;const o=Space.obj(st.target);Space.worldPos(st.target,C);
+  function takeoff(){if(!st||(st.mode!=='landed'&&st.mode!=='orbit')||!Space.obj(st.target))return;const cam=Space.camera;const o=Space.obj(st.target);Space.worldPos(st.target,C);
     const away=V.copy(cam.position).sub(C).normalize();st.pos.copy(cam.position).addScaledVector(away,o.radius()*0.4+0.05);
     st.yaw=Math.atan2(-away.x,-away.z);st.pitch=clamp(Math.asin(clamp(away.y,-1,1)),-1.2,1.2);st.speed=cfg().max*0.25;st.ignore=st.target;st.target=null;st.mode='fly';
     Space.setHideLabel(null);Space.setFocusMark(null);SND.fx('go');UIHook.onTakeoff();drawDash();}
+  /* 太陽系的邊界：出去就換地圖 */
+  function edgeCheck(){
+    if(Space.scene==='sol'){const R=Math.hypot(st.pos.x,st.pos.z);
+      if(R>SOL_EDGE-12&&!edgeWarn){edgeWarn=true;UIHook.onEdge();}else if(R<SOL_EDGE-20)edgeWarn=false;
+      if(R>SOL_EDGE||Math.abs(st.pos.y)>45){leave('stars',V.copy(st.pos).normalize());return true;}}
+    else{Space.worldPos('home',C);const d=C.distanceTo(st.pos),hr=Space.obj('home').radius();if(st.ignore==='home'&&d>hr*5+1)st.ignore=null;if(st.ignore!=='home'&&d<Space.obj('home').radius()*2.5+1){leave('sol',V.copy(st.pos).sub(C).normalize());return true;}}
+    return false;}
+  function leave(to,dir){st.mode='warp';const h={yaw:st.yaw,pitch:st.pitch,dir:dir.clone()};UIHook.onLeave(to,h);}
+  /* 換好地圖以後，從邊界（或太陽旁邊）接著飛 */
+  function enter(h){spawn();const d=h.dir;
+    if(Space.scene==='stars'){Space.worldPos('home',C);st.pos.copy(C).addScaledVector(d,3.2);st.ignore='home';}
+    else{st.pos.copy(d).multiplyScalar(SOL_IN);st.pos.y=Math.max(-30,Math.min(30,st.pos.y));st.ignore=null;edgeWarn=true;}
+    st.yaw=h.yaw;st.pitch=h.pitch;st.speed=cfg().max*0.5;st.mode='fly';Space.setPilot(update);drawDash();}
   function beltCheck(){if(Space.scene!=='sol')return;const R=Math.hypot(st.pos.x,st.pos.z);const inside=R>21.2&&R<24.8&&Math.abs(st.pos.y)<1.4;
     if(inside&&!beltIn)UIHook.onBelt();beltIn=inside;}
 
@@ -79,7 +95,7 @@ const Pilot=(()=>{
       /* 轉到船頭朝上 */const rx=dx*cs-dz*sn,rz=dx*sn+dz*cs;const d=Math.hypot(rx,rz);const k=Math.min(1,Math.log(1+d)/Math.log(1+range));
       const x=cx+(d?rx/d:0)*k*R,y=cy+(d?rz/d:0)*k*R;const big=b.kind==='star'||b.kind==='bh'||b.fr>1.5;
       g.fillStyle=b.kind==='bh'?'#ff9a40':b.col;g.beginPath();g.arc(x,y,big?4.5:3,0,Math.PI*2);g.fill();
-      if(d<range*0.6||big){g.fillStyle='rgba(220,255,230,.85)';g.font='10px sans-serif';g.textAlign='center';g.fillText(b.name.replace(/（.*?）/,''),x,y-6);}}
+      if(Space.scene==='sol'?(d<range*0.6||big):d<range*0.25){g.fillStyle='rgba(220,255,230,.85)';g.font='10px sans-serif';g.textAlign='center';g.fillText(b.name.replace(/（.*?）/,''),x,y-6);}}
     g.fillStyle='#ffd866';g.beginPath();g.moveTo(cx,cy-7);g.lineTo(cx-5,cy+5);g.lineTo(cx+5,cy+5);g.closePath();g.fill();}
   function drawDash(){const s=document.getElementById('pStatus');const t=document.getElementById('pTake');if(!s)return;
     if(st.mode==='fly'){s.innerHTML=`🚀 ${zy('飛行中')}`;t.hidden=true;}
@@ -101,6 +117,7 @@ const Pilot=(()=>{
     get on(){return on;},
     start(){on=true;spawn();Space.setPilot(update);beltIn=false;bindUI();drawDash();},
     respawn(){if(on){spawn();Space.setPilot(update);drawDash();}},
+    enter(h){if(on)enter(h);},
     stop(){on=false;Space.setPilot(null);Space.setHideLabel(null);for(const k in keys)delete keys[k];input.x=input.y=input.thr=0;},
     takeoff,get mode(){return st&&st.mode;},
     /* 點星球的名字：船頭自動對準它 */
@@ -113,4 +130,4 @@ const Pilot=(()=>{
   };
 })();
 /* 介面那邊會把這些換成真正的動作 */
-const UIHook={onArrive(){},onTakeoff(){},onBelt(){}};
+const UIHook={onArrive(){},onTakeoff(){},onBelt(){},onEdge(){},onLeave(){}};
